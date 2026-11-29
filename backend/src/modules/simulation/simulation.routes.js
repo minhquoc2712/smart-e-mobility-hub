@@ -112,22 +112,37 @@ router.post('/run', async (req, res, next) => {
       }
 
       case 'SCN-FLEET-IMBALANCE': {
-        const surplusHubCode = params.surplusHubCode || 'HUB-DORM-B';
-        const deficitHubCode = params.deficitHubCode || 'HUB-BK-GATE1';
+        const sourceHubCode = params.sourceHubCode || params.surplusHubCode || 'HUB-DORM-B';
+        const destinationHubCode = params.destinationHubCode || params.deficitHubCode || 'HUB-BK-GATE1';
 
-        const surplusHub = simState.hubs.find(h => h.code === surplusHubCode);
-        const deficitHub = simState.hubs.find(h => h.code === deficitHubCode);
+        const sourceHub = simState.hubs.find(h => h.code === sourceHubCode);
+        const destinationHub = simState.hubs.find(h => h.code === destinationHubCode);
+        if (!sourceHub || !destinationHub) throw new Error('Hub not found');
 
-        const surplusAvailable = simState.vehicles.filter(v => v.current_hub_id === surplusHub.id && v.status === 'AVAILABLE').length;
-        const deficitAvailable = simState.vehicles.filter(v => v.current_hub_id === deficitHub.id && v.status === 'AVAILABLE').length;
+        const sourceAvailable = simState.vehicles.filter(v => v.current_hub_id === sourceHub.id && v.status === 'AVAILABLE').length;
+        const destinationAvailable = simState.vehicles.filter(v => v.current_hub_id === destinationHub.id && v.status === 'AVAILABLE').length;
 
-        impactSummary = { 
-          surplusHubAvailableVehicles: surplusAvailable, 
-          deficitHubAvailableVehicles: deficitAvailable,
-          imbalanceSeverity: 'CRITICAL' 
+        const diff = sourceAvailable - destinationAvailable;
+        const vehiclesToTransfer = diff >= 2 ? Math.floor(diff / 2) : 0;
+
+        const imbalanceSeverity =
+          diff >= 6 ? 'CRITICAL' :
+          diff >= 2 ? 'MODERATE' :
+          'LOW';
+
+        impactSummary = {
+          sourceHubAvailableVehicles: sourceAvailable,
+          destinationHubAvailableVehicles: destinationAvailable,
+          imbalanceSeverity,
         };
 
-        recommendations.push({ id: `REC-${Date.now()}-1`, actionType: 'DISPATCH', summary: `Transfer 10 vehicles from ${surplusHub.name} to ${deficitHub.name} to resolve imbalance.` });
+        if (vehiclesToTransfer > 0) {
+          recommendations.push({
+            id: `REC-${Date.now()}-1`,
+            actionType: 'DISPATCH',
+            summary: `Transfer ${vehiclesToTransfer} vehicle(s) from ${sourceHub.name} to ${destinationHub.name} to resolve imbalance.`,
+          });
+        }
         break;
       }
 
