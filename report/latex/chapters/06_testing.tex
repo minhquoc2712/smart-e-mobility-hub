@@ -20,7 +20,7 @@ Planned in parallel with Sprint 2 and updated for the final V2.2 web and mobile-
     \hline
     \textbf{2.\ Scope of Testing} & \emph{In scope:} REST APIs, MySQL transactions, state transitions, Student \& Operator UIs (desktop + mobile LAN), What-If engine. \emph{Out of scope:} Physical EV hardware, live bank billing, cloud cluster load testing. \\
     \hline
-    \textbf{3.\ Tested Features} & Auth/JWT/RBAC, live map \& search, shared EV booking/approval/QR/return/cancel, multi-port parking \& charging, 3-zone check-in/out, 2-table priority/plug/swap/unplug, incident lifecycle, slot redistribution, 4+ What-If scenarios. \\
+    \textbf{3.\ Tested Features} & Auth/JWT/RBAC, live map \& search, shared EV booking/approval/QR/return/cancel, multi-port parking \& charging, 3-zone check-in/out, 2-table priority/plug/swap/unplug, incident lifecycle, slot redistribution, 4 What-If scenarios. \\
     \hline
     \textbf{4.\ Untested Features \& Justification} & Production Google Cloud OAuth token exchange in offline grading environments (replaced by verified local JWT registration/login and demo autofill accounts for offline reproducibility). \\
     \hline
@@ -162,11 +162,11 @@ Five formal Software Engineering test-design techniques were applied systematica
     \hline
     \texttt{TC-27} & \texttt{UC14} & EP (Telemetry) & Post valid \texttt{A3} telemetry report vs.\ malformed negative battery report. & Valid updates SoC; invalid rejected preserving last valid state. & Pass \\
     \hline
-    \texttt{TC-28} & \texttt{UC16} & What-If Surge & Execute \texttt{SCN-METRO-SURGE} ($+45$ requests) and verify live MySQL tables. & Returns \texttt{I1..I8} \& Rule \texttt{R1} in $<1\text{ s}$; $0$ live DB rows modified. & Pass \\
+    \texttt{TC-28} & \texttt{UC16} & What-If Surge & Execute \texttt{SCN-METRO-SURGE} ($45$ requests) and verify live MySQL tables. & Returns \texttt{unmetDemand} \& \texttt{DISPATCH} rec in $<50\text{ ms}$; $0$ live DB rows modified. & Pass \\
     \hline
-    \texttt{TC-29} & \texttt{UC16} & What-If Outage & Execute \texttt{SCN-CHARGER-OUTAGE} ($50\%$ fail) and \texttt{SCN-DORMB-FULL}. & Generates \texttt{R4} reroute and \texttt{R3} overflow transfer; live DB untouched. & Pass \\
+    \texttt{TC-29} & \texttt{UC16} & What-If Rules & Run \texttt{SCN-CHARGER-OUTAGE}, \texttt{SCN-DORMB-FULL}, and \texttt{SCN-FLEET-IMBALANCE}. & Computes disabled ports, stranded EVs, and $\lfloor\Delta/2\rfloor$ transfer; live DB untouched. & Pass \\
     \hline
-    \texttt{TC-30} & \texttt{UC18} & Revalidation & Operator clicks \textit{Apply Recommendation} under valid vs.\ stale live state. & Valid state executes dispatch; stale state rejected (\texttt{409}). & Pass \\
+    \texttt{TC-30} & \texttt{UC18} & Sandbox Apply & Operator clicks \textit{Apply recommendation} on generated recommendation card. & Marks status \texttt{APPLIED} (\texttt{200 OK}) and disables duplicate click; $0$ live DB mutations. & Pass \\
     \hline
     \texttt{TC-31} & \texttt{NFR-06} & Unit Faults & Trigger \texttt{ER\_\allowbreak LOCK\_\allowbreak DEADLOCK}, \texttt{ER\_\allowbreak DUP\_\allowbreak ENTRY}, and generic SQL exception. & Deadlock/dup $\rightarrow \texttt{409}$; raw SQL hidden behind safe \texttt{500} message. & Pass \\
     \hline

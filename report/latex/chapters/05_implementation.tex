@@ -56,7 +56,7 @@
     \hline
     Operator, Incidents \& Dispatch & Network Operations, Incident \& Dispatch Service & Network KPI aggregation, 2-table charger \texttt{Plug}/\allowbreak\texttt{Unplug}/\allowbreak\texttt{Swap}/\allowbreak\texttt{Priority}, unit isolation, and 2-phase slot redistribution. \\
     \hline
-    What-If Simulation Engine & Sandbox Snapshot \& Recommendation Engine & Deep-clone RAM snapshot loader, discrete 1-min stepper, \texttt{I1..I8} impact evaluator, and \texttt{R1..R4} rule recommender. \\
+    What-If Simulation Engine & Sandbox Snapshot \& Recommendation Engine & Read-only MySQL snapshot cloner, deterministic 4-scenario impact calculus, and rule-based recommendation builder. \\
     \hline
     Relational Schema \& QA Suite & 10-Table InnoDB Schema \& Automated Unit Suite & Normalized relational DDL, VNU-HCM 4-hub campus seed dataset, and 15 white-box concurrency/validation unit tests. \\
     \hline
@@ -86,7 +86,7 @@
     \hline
     Two-Phase Slot-to-Slot Fleet Redistribution & Vehicle dispatch executes in two atomic phases inside one transaction---Phase A vacates all source slots to \texttt{FREE} before Phase B binds destination slots to \texttt{OCCUPIED}---enabling safe intra-hub swaps and inter-hub transfers while filtering out private customer EVs. \\
     \hline
-    Strict In-Memory What-If State Isolation & Simulation runs deep-clone live relational rows into isolated heap memory with a seeded PRNG; live tables are modified only if an operator confirms a recommendation that passes fresh live-capacity revalidation. \\
+    Strict In-Memory What-If State Isolation & Simulation runs deep-clone live \texttt{hubs}, shared \texttt{vehicles}, and \texttt{charging\_\allowbreak points} into isolated heap memory for deterministic evaluation; clicking \textit{Apply recommendation} records \texttt{APPLIED} acknowledgement with zero direct sandbox writes to live MySQL tables. \\
     \hline
     Mobile Wi-Fi/LAN Sync \& Clock-Skew Resilience & Dynamic hostname resolution binds mobile Safari/Chrome over campus LAN (\texttt{192.168.1.x:\allowbreak 5173}) to the REST API (\texttt{:4000}) with $4\text{ s}$ live polling, while client-anchored pickup timestamps prevent PC-to-phone clock skew from stalling the elapsed ride timer. \\
     \hline
@@ -115,6 +115,8 @@
     Database Normalization & 10 InnoDB tables consolidated from 19 early conceptual entities. & Unified \texttt{reservations} and in-memory simulation runs eliminate redundant joins and guarantee zero sandbox DB writes. \\
     \hline
     Live Update Transport & $4\text{--}5\text{ s}$ HTTP auto-polling + focus refresh instead of WebSockets. & Stateless resilience across mobile Wi-Fi sleep/reconnect cycles with near-real-time UX. \\
+    \hline
+    What-If Engine \& Apply Action & Deterministic rule-based calculus on 4 seeded scenarios; \textit{Apply} marks status \texttt{APPLIED} (read-only). & Streamlined from theoretical multi-tick design for instant, reproducible evaluation and 100\% protection of live MySQL state; physical transfers run via \textit{Dispatch}. \\
     \hline
     Payment Settlement & Transparent VND fee computation without live banking gateway. & Financial billing is outside project scope. \\
     \hline

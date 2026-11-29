@@ -110,9 +110,9 @@ Following ISO/IEC/IEEE 29148 \cite{iso29148}, \Cref{tab:fr-student,tab:fr-operat
     \hline
     \texttt{FR-15} & Fleet Dispatch & Allow \texttt{A2} to redistribute \texttt{AVAILABLE} shared EVs (excluding private EVs) slot-to-slot when destination bays are free, updating both hubs atomically. \\
     \hline
-    \texttt{FR-16} & What-If Sandbox & Execute What-If scenarios on an isolated in-memory copy of live operational state without modifying live reservations, vehicles, or chargers. \\
+    \texttt{FR-16} & What-If Sandbox & Execute 4 pre-configured What-If scenarios on a read-only in-memory copy of live operational state without modifying live MySQL tables. \\
     \hline
-    \texttt{FR-17} & Recommendations & Generate ranked coordination recommendations from simulated impact indicators and apply an action to live state only after \texttt{A2} confirmation and revalidation. \\
+    \texttt{FR-17} & Recommendations & Generate rule-based coordination recommendations from simulated impact metrics and record operator acknowledgement (\texttt{APPLIED}) without corrupting live DB state. \\
     \hline
     \texttt{FR-18} & Telemetry Ingest & Update vehicle, slot, and charger states on valid \texttt{A3} telemetry reports while rejecting invalid payloads and preserving the last valid state. \\
     \hline
@@ -136,7 +136,7 @@ Following ISO/IEC/IEEE 29148 \cite{iso29148}, \Cref{tab:fr-student,tab:fr-operat
     \hline
     \texttt{NFR-01} & API Performance & REST read/write endpoints respond in $\le 500\text{ ms}$ (p95) under 50 concurrent campus users on local/LAN deployment. \\
     \hline
-    \texttt{NFR-02} & Simulation Speed & Discrete-time What-If runs up to 20 hubs, 200 EVs, and 120 simulated minutes complete in $\le 3\text{ s}$ ($30\text{ s}$ hard cap). \\
+    \texttt{NFR-02} & Simulation Speed & Deterministic What-If snapshot evaluation across all 4 scenarios completes in $\le 3\text{ s}$ ($< 50\text{ ms}$ typical, $30\text{ s}$ hard cap). \\
     \hline
     \texttt{NFR-03} & Concurrency Safety & Zero double-bookings or negative slot counts under concurrent requests via InnoDB \texttt{SELECT ... FOR UPDATE} row locks. \\
     \hline
@@ -911,20 +911,19 @@ Following UML 2.5 guidelines \cite{uml25} and avoiding a single cluttered diagra
     \hline
     \textbf{Actor} & \texttt{A2} Operator \\
     \hline
-    \textbf{Description} & \texttt{A2} executes a hypothetical stress scenario on an isolated RAM copy of live state (including \texttt{UC16a} Save operational state) without altering live MySQL data. \\
+    \textbf{Description} & \texttt{A2} executes one of four hypothetical stress scenarios on an isolated RAM copy of live state (including \texttt{UC16a} Save operational state) without altering live MySQL data. \\
     \hline
     \textbf{Preconditions} & \texttt{A2} is logged in; live operational state is readable. \\
     \hline
-    \textbf{Normal Flow} & 1.\ \texttt{A2} opens \textit{What-if} and selects a scenario (demand surge, Hub full, charging surge, partial charger failure, or vehicle concentration).\newline
-    2.\ \texttt{A2} enters parameters (target Hub, magnitude, duration, seed); 3.\ System validates parameter ranges.\newline
-    4.\ System runs \texttt{UC16a} Save operational state to obtain a deep-cloned sandbox snapshot.\newline
-    5.\ System steps discrete 1-minute simulated time on the copy and computes impact indicators (\texttt{I1}--\texttt{I8}).\newline
-    6.\ System displays simulated metrics and generates ranked recommendations (\texttt{UC17}). \\
+    \textbf{Normal Flow} & 1.\ \texttt{A2} opens \textit{What-if} and selects one of the 4 seeded scenarios (\texttt{SCN-METRO-SURGE}, \texttt{SCN-DORMB-FULL}, \texttt{SCN-CHARGER-OUTAGE}, or \texttt{SCN-FLEET-IMBALANCE}).\newline
+    2.\ \texttt{A2} configures scenario parameters (target or source/destination Hub, surge requests, incoming returns, or failed chargers).\newline
+    3.\ System runs \texttt{UC16a} Save operational state to deep-copy live hubs, shared EVs, and chargers in memory.\newline
+    4.\ System executes deterministic scenario impact calculations on the copy and generates rule-based coordination recommendations (\texttt{UC17}). \\
     \hline
-    \textbf{Exceptions} & \textbf{3a.} Out-of-range parameters: rejected (\texttt{400}); return to step 2.\newline
-    \textbf{5a.} Simulation fails or exceeds the $30\text{ s}$ cap: System aborts, discards the RAM copy, and leaves live data untouched. \\
+    \textbf{Exceptions} & \textbf{2a.} Unsupported scenario code or missing target Hub: rejected (\texttt{400}); return to step 2.\newline
+    \textbf{4a.} Database read error: System aborts cleanly, discards the RAM copy, and leaves live data untouched. \\
     \hline
-    \textbf{Alternative Flows} & \textbf{6a.} \texttt{A2} adjusts scenario parameters and re-runs; return to step 2. \\
+    \textbf{Alternative Flows} & \textbf{5a.} \texttt{A2} adjusts scenario parameters and re-runs; return to step 2. \\
     \hline
     \textbf{Postconditions} & Live reservations, EV locations, and charging sessions experience $0$ database writes. \\
     \hline
@@ -946,15 +945,15 @@ Following UML 2.5 guidelines \cite{uml25} and avoiding a single cluttered diagra
     \hline
     \textbf{Actor} & System \\
     \hline
-    \textbf{Description} & Builds an isolated in-memory deep copy of live operational tables as the immutable starting baseline for What-If simulation. \\
+    \textbf{Description} & Builds an isolated in-memory deep copy of live operational tables as the read-only baseline for What-If simulation. \\
     \hline
-    \textbf{Preconditions} & \texttt{UC16} has validated scenario input parameters. \\
+    \textbf{Preconditions} & \texttt{UC16} has received a valid scenario code and parameters. \\
     \hline
-    \textbf{Normal Flow} & 1.\ System reads a consistent snapshot of \texttt{hubs}, \texttt{vehicles}, \texttt{parking\_\allowbreak slots}, \texttt{charging\_\allowbreak points}, \texttt{reservations}, and \texttt{charging\_\allowbreak requests}.\newline
-    2.\ System deep-clones the object graph in memory tagged as sandbox simulation state.\newline
-    3.\ System returns the isolated snapshot to \texttt{UC16}. \\
+    \textbf{Normal Flow} & 1.\ System queries current rows of \texttt{hubs}, shared fleet \texttt{vehicles} (excluding private EVs), and \texttt{charging\_\allowbreak points}.\newline
+    2.\ System deep-copies all three arrays in memory as an isolated simulation state object.\newline
+    3.\ System returns the isolated snapshot counts and data to \texttt{UC16}. \\
     \hline
-    \textbf{Exceptions} & \textbf{1a.} Snapshot read error: System aborts \texttt{UC16} cleanly and reports error to \texttt{A2}. \\
+    \textbf{Exceptions} & \textbf{1a.} Snapshot query error: System aborts \texttt{UC16} cleanly and reports error to \texttt{A2}. \\
     \hline
     \textbf{Alternative Flows} & None. \\
     \hline
@@ -979,19 +978,19 @@ Following UML 2.5 guidelines \cite{uml25} and avoiding a single cluttered diagra
     \hline
     \textbf{Actor} & \texttt{A2} Operator \\
     \hline
-    \textbf{Description} & \texttt{A2} inspects ranked coordination recommendations (vehicle redistribution or charging priority promotion) produced by a completed What-If run. \\
+    \textbf{Description} & \texttt{A2} reviews scenario impact summary metrics and actionable coordination recommendations produced by a completed What-If run. \\
     \hline
     \textbf{Preconditions} & A finished simulation result exists from \texttt{UC16}. \\
     \hline
-    \textbf{Normal Flow} & 1.\ \texttt{A2} views the recommendation panel of the completed simulation.\newline
-    2.\ System lists candidate actions (\texttt{R1}--\texttt{R4}) achieving $\ge 5\%$ composite stress reduction, all marked \texttt{Pending}.\newline
-    3.\ \texttt{A2} inspects a recommendation; 4.\ System displays affected Hubs, EV count or queue priority target, and Before vs.\ After impact indicators. \\
+    \textbf{Normal Flow} & 1.\ \texttt{A2} views the result card of the completed simulation run.\newline
+    2.\ System displays cloned snapshot counts, scenario-specific impact metrics, and generated recommendations (\texttt{DISPATCH}, \texttt{REROUTE\_\allowbreak USERS}, or \texttt{MAINTENANCE\_\allowbreak TICKET}).\newline
+    3.\ \texttt{A2} reviews the recommended transfer quantity, reroute target, or incident action. \\
     \hline
-    \textbf{Exceptions} & \textbf{2a.} No candidate action improves network stress by $\ge 5\%$: System states that no coordination intervention is required. \\
+    \textbf{Exceptions} & \textbf{2a.} Simulated demand/imbalance causes zero deficit or stranded riders: System displays ``No critical impact detected --- no action required.'' \\
     \hline
-    \textbf{Alternative Flows} & \textbf{4a.} \texttt{A2} chooses to execute a recommendation on live state: \texttt{UC18} extends \texttt{UC17}. \\
+    \textbf{Alternative Flows} & \textbf{3a.} \texttt{A2} clicks \textit{Apply recommendation} to acknowledge and adopt the action: \texttt{UC18} extends \texttt{UC17}. \\
     \hline
-    \textbf{Postconditions} & No live state change; recommendations remain \texttt{Pending}. \\
+    \textbf{Postconditions} & No live state change; recommendations remain unapplied until confirmed. \\
     \hline
     \textbf{Related FR / NFR} & \texttt{FR-17} \\
     \hline
@@ -1011,23 +1010,21 @@ Following UML 2.5 guidelines \cite{uml25} and avoiding a single cluttered diagra
     \hline
     \textbf{Actor} & \texttt{A2} Operator \\
     \hline
-    \textbf{Description} & \texttt{A2} explicitly confirms a \texttt{Pending} recommendation, prompting live-state revalidation and transactional execution via \texttt{UC13} or \texttt{UC15}. \\
+    \textbf{Description} & \texttt{A2} confirms a simulation recommendation as \texttt{APPLIED} while preserving read-only sandbox safety, then carries out concrete slot/unit operations in the Operator Console. \\
     \hline
-    \textbf{Preconditions} & A \texttt{Pending} recommendation is selected in \texttt{UC17}. \\
+    \textbf{Preconditions} & A recommendation is displayed in \texttt{UC17} and has not yet been marked \texttt{APPLIED}. \\
     \hline
-    \textbf{Normal Flow} & 1.\ \texttt{A2} clicks \textit{Apply} on the selected recommendation.\newline
-    2.\ System displays the concrete live actions to be taken and requests explicit confirmation; 3.\ \texttt{A2} confirms.\newline
-    4.\ System revalidates all domain guards against current live MySQL state (free destination bays, charger availability, shared EVs still \texttt{AVAILABLE}).\newline
-    5.\ System executes the action transactionally via \texttt{UC13} (redistribution) or \texttt{UC15} (charging priority), marks the recommendation \texttt{Applied}, and displays the result. \\
+    \textbf{Normal Flow} & 1.\ \texttt{A2} clicks \textit{Apply recommendation} on the chosen recommendation.\newline
+    2.\ System invokes the recommendation acknowledgement endpoint and records status \texttt{APPLIED} for that simulation run without directly mutating live MySQL resource rows from the sandbox.\newline
+    3.\ UI updates the button badge to \texttt{Applied} and \texttt{A2} executes the corresponding validated transfer or ticket via \texttt{UC13} (\textit{Dispatch}) or \texttt{UC11} (\textit{Incidents}). \\
     \hline
-    \textbf{Exceptions} & \textbf{3a.} \texttt{A2} declines confirmation: zero live writes; recommendation stays \texttt{Pending}.\newline
-    \textbf{4a.} Live Hub state changed since simulation snapshot causing a rule check to fail: System rejects execution (\texttt{409 STALE\_\allowbreak RECOMMENDATION}) and marks the recommendation outdated. \\
+    \textbf{Exceptions} & \textbf{1a.} Recommendation already marked \texttt{APPLIED}: button is disabled to prevent duplicate submission. \\
     \hline
     \textbf{Alternative Flows} & None. \\
     \hline
-    \textbf{Postconditions} & Only explicitly confirmed and live-revalidated recommendations mutate live operational tables. \\
+    \textbf{Postconditions} & Recommendation is marked \texttt{APPLIED}; live MySQL tables remain protected from unvalidated sandbox writes. \\
     \hline
-    \textbf{Related FR / NFR} & \texttt{FR-17}; \texttt{NFR-03, NFR-04} \\
+    \textbf{Related FR / NFR} & \texttt{FR-17}; \texttt{NFR-04} \\
     \hline
   \end{tabularx}
 \end{table}

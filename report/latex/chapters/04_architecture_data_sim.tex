@@ -105,73 +105,55 @@ The Smart E-Mobility Hub is architected as a \textbf{Three-Tier Layered Modular 
 
 \safesubsection{What-If Simulation and Coordination Design}
 \label{subsec:what-if-design}
-The What-If subsystem comprises five pipelined modules: \emph{Scenario Validator} $\rightarrow$ \emph{Snapshot Loader} (read-only deep clone of live hubs, EVs, bays, and chargers) $\rightarrow$ \emph{Discrete-Time Engine} ($\Delta t = 1\text{ min}$ seeded step: fault/recovery events, $+1\%/\text{min}$ charging, $-0.4\%/-0.6\%/\text{min}$ trip SoC drain, $20\%$ floor, Poisson demand arrivals) $\rightarrow$ \emph{Impact Evaluator} $\rightarrow$ \emph{Recommendation Engine} (\Cref{tab:sim-scenarios,tab:sim-indicators}).
+The What-If subsystem executes an isolated four-stage pipeline: \emph{Scenario \& Parameter Selection} $\rightarrow$ \emph{Read-Only Snapshot Loader} (deep-cloning live \texttt{hubs}, shared fleet \texttt{vehicles} excluding customer private EVs, and \texttt{charging\_\allowbreak points} into RAM) $\rightarrow$ \emph{Deterministic Impact Calculus} $\rightarrow$ \emph{Rule-Based Recommendation Generator} (\Cref{tab:sim-scenarios,tab:sim-indicators}).
 
 \begin{table}[H]
   \centering
   \singlespacing\footnotesize
-  \caption{Supported What-If Scenarios and Configurable Input Parameters}
+  \caption{Four Supported What-If Scenarios and Configurable Input Parameters}
   \label{tab:sim-scenarios}
-  \renewcommand{\arraystretch}{1.22}
-  \begin{tabularx}{\textwidth}{|L{3.9cm}|L{4.2cm}|Y|}
+  \renewcommand{\arraystretch}{1.24}
+  \begin{tabularx}{\textwidth}{|L{3.9cm}|L{4.3cm}|Y|}
     \hline
     \rowcolor{tblHeader}
-    \textbf{Scenario Code / Type} & \textbf{Modeled Operational Stress} & \textbf{Configurable Parameters \& Valid Ranges} \\
+    \textbf{Scenario Code / Type} & \textbf{Modeled Operational Stress} & \textbf{Configurable Parameters \& Defaults} \\
     \hline
-    \texttt{DEMAND\_SURGE}\newline(\texttt{SCN-METRO-SURGE}) & Peak Metro Line 1 arrival surge of shared-EV requests. & \texttt{targetHubCode}, \texttt{extraDemand\allowbreak Requests} ($5..200$), \texttt{rental\allowbreak Multiplier} ($0.1..5.0$), \texttt{duration\allowbreak Minutes} ($10..1440$). \\
+    \texttt{DEMAND\_SURGE}\newline(\texttt{SCN-METRO-SURGE}) & Morning arrival wave of $60+$ commuters at Metro Line 1 requesting shared EVs. & \texttt{targetHubCode} (\texttt{HUB-METRO-VNU}), \texttt{extraDemand\allowbreak Requests} ($1..200$, default $45$). \\
     \hline
-    \texttt{HUB\_FULL}\newline(\texttt{SCN-DORMB-FULL}) & Evening return wave saturating Dormitory Zone B parking. & \texttt{targetHubCode}, \texttt{incoming\allowbreak Returns} ($1..100$), \texttt{freeSlots\allowbreak Remaining} ($0..6$), \texttt{inboundBias} ($0.5..5.0$). \\
+    \texttt{HUB\_FULL}\newline(\texttt{SCN-DORMB-FULL}) & Evening return wave saturating Dormitory Zone B parking capacity. & \texttt{targetHubCode} (\texttt{HUB-DORM-B}), \texttt{incoming\allowbreak Returns} ($1..200$, default $18$). \\
     \hline
-    \texttt{CHARGING\_SURGE} & Simultaneous low-battery recharge spike across hubs. & \texttt{charging\allowbreak Multiplier} ($0.1..5.0$), \texttt{avgInitialSoC} ($15..60\%$), \texttt{timeStep\allowbreak Minutes} ($1..10$). \\
+    \texttt{CHARGER\_FAILURE}\newline(\texttt{SCN-CHARGER-OUTAGE}) & Partial hardware outage disabling charging points at a selected hub. & \texttt{targetHubCode} (default \texttt{HUB-CENTRAL}), \texttt{failedChargers\allowbreak Count} ($1..20$, default $4$). \\
     \hline
-    \texttt{CHARGER\_FAILURE}\newline(\texttt{SCN-CHARGER-OUTAGE}) & Partial hardware outage disabling $50\%$ of hub chargers. & \texttt{targetHubCode}, \texttt{failedChargers\allowbreak Count} ($1..N$), \texttt{queuedVehicles} ($0..50$). \\
-    \hline
-    \texttt{VEHICLE\_IMBALANCE}\newline(\texttt{SCN-FLEET-IMBALANCE}) & $60\%\text{--}80\%$ fleet concentration starving another hub. & \texttt{surplusHubCode}, \texttt{deficitHubCode}, \texttt{imbalance\allowbreak Ratio} ($0.5..0.95$), \texttt{randomSeed}. \\
+    \texttt{VEHICLE\_IMBALANCE}\newline(\texttt{SCN-FLEET-IMBALANCE}) & Fleet accumulation at a source hub starving a destination campus hub. & \texttt{sourceHubCode} (default \texttt{HUB-DORM-B}), \texttt{destination\allowbreak HubCode} (default \texttt{HUB-BK-GATE1}). \\
     \hline
   \end{tabularx}
 \end{table}
 
-Overall simulated network stress is ranked using the composite objective function:
+Rather than running stochastic background mutations, the delivered backend evaluates deterministic closed-form impact formulas on the cloned memory snapshot (\Cref{tab:sim-indicators}). For inter-campus fleet imbalance (\texttt{SCN-FLEET-IMBALANCE}), the engine computes the exact rebalancing transfer count from live available stock at the selected Source and Destination hubs:
 \begin{equation}
   \label{eq:sim-score}
-  \text{Score} = 0.4 \cdot I_1 + 0.2 \cdot \text{BlockedReturnRate} + 0.2 \cdot \text{NormalizedAvgWait} + 0.2 \cdot I_7
+  \Delta = N_{\text{avail}}(\text{src}) - N_{\text{avail}}(\text{dst}), \qquad \text{vehiclesToTransfer} = \begin{cases} \lfloor \Delta / 2 \rfloor, & \text{if } \Delta \ge 2 \\ 0, & \text{if } \Delta < 2 \end{cases}
 \end{equation}
-where lower $\text{Score}$ indicates healthier capacity. Candidate mitigations generated by rules \texttt{R1..R4} (\Cref{tab:sim-indicators}) are simulated against the identical snapshot and seed; actions achieving $\ge 5\%$ $\text{Score}$ reduction are presented as \texttt{Pending} and revalidated against live MySQL constraints if \texttt{A2} confirms execution.
+classifying severity as \texttt{CRITICAL} ($\Delta \ge 6$), \texttt{MODERATE} ($2 \le \Delta < 6$), or \texttt{LOW} ($\Delta < 2$). Clicking \textit{Apply recommendation} records the recommendation status as \texttt{APPLIED} without directly mutating live MySQL tables from the sandbox endpoint, preserving strict state isolation while guiding operators to execute slot-verified transfers or tickets in the \textit{Dispatch} and \textit{Incidents} modules.
 
 \begin{table}[H]
   \centering
   \singlespacing\footnotesize
-  \caption{What-If Impact Indicators (\texttt{I1}--\texttt{I8}) and Coordination Rules (\texttt{R1}--\texttt{R4})}
+  \caption{Deterministic What-If Impact Metrics and Rule-Based Recommendations}
   \label{tab:sim-indicators}
-  \renewcommand{\arraystretch}{1.18}
-  \begin{tabularx}{\textwidth}{|C{1.3cm}|L{4.3cm}|Y|}
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\textwidth}{|L{3.9cm}|L{4.3cm}|Y|}
     \hline
     \rowcolor{tblHeader}
-    \textbf{ID} & \textbf{Indicator / Rule Name} & \textbf{Definition or Trigger $\rightarrow$ Recommended Coordination Action} \\
+    \textbf{Scenario Code} & \textbf{Computed Impact Summary Metrics} & \textbf{Trigger Condition $\rightarrow$ Generated Recommendation} \\
     \hline
-    \texttt{I1} & Unmet Demand Rate & Fraction of simulated rental requests rejected due to zero eligible shared EVs. \\
+    \texttt{SCN-METRO-SURGE} & \texttt{requestedVehicles}, \texttt{fulfilled\allowbreak Requests} $=\min(D, N_{\text{avail}})$, \texttt{unmet\allowbreak DemandEstimate} $=\max(0, D - N_{\text{avail}})$, \texttt{peakUtilizationPercent}. & $\text{unmetDemand} > 0 \rightarrow$ \texttt{[DISPATCH]} Redistribute $\text{unmetDemand}$ available EVs to target hub. \\
     \hline
-    \texttt{I2} & Average Ready Fleet & Mean count of \texttt{AVAILABLE} ($\text{SoC} \ge 20\%$) shared EVs per hub across ticks. \\
+    \texttt{SCN-DORMB-FULL} & \texttt{incomingVehicles}, \texttt{availableSlots} $= S_{\text{total}} - N_{\text{parked}}$, \texttt{stranded\allowbreak Vehicles} $=\max(0, R_{\text{in}} - S_{\text{avail}})$, \texttt{peakUtilizationPercent} ($100\%$). & $\text{stranded} > 0 \rightarrow$ \texttt{[REROUTE\_\allowbreak USERS]} Reroute incoming riders to Central Library Hub + \texttt{[DISPATCH]} Remove $\text{stranded}$ EVs. \\
     \hline
-    \texttt{I3} & Blocked Return Count & Number of inbound vehicle returns rejected because destination bays were full. \\
+    \texttt{SCN-CHARGER-OUTAGE} & \texttt{chargersDisabled} $=\min(F, C_{\text{avail}})$, \texttt{remainingOperational} $= C_{\text{avail}} - \text{disabled}$, \texttt{impactOn\allowbreak ChargingQueue} (\texttt{HIGH}). & $\text{disabled} > 0 \rightarrow$ \texttt{[MAINTENANCE\_\allowbreak TICKET]} Log \texttt{CRITICAL} incident for broken charging points at target hub. \\
     \hline
-    \texttt{I4} & Peak Hub Occupancy & Maximum parking-slot utilization ratio observed across the simulation window. \\
-    \hline
-    \texttt{I5} & Mean Charging Queue Delay & Average waiting time (minutes) experienced by \texttt{QUEUED} charging sessions. \\
-    \hline
-    \texttt{I6} & Charger Port Utilization & Time-averaged fraction of operational charging ports actively delivering energy. \\
-    \hline
-    \texttt{I7} & Fleet Spatial Imbalance & Dispersion index of available fleet ratios across the four VNU-HCM hubs. \\
-    \hline
-    \texttt{I8} & Uncharged Backlog Count & Remaining low-battery EVs ($\text{SoC} < 20\%$) still unserved at simulation end. \\
-    \hline
-    \texttt{R1} & Deficit Fleet Dispatch Rule & Trigger: $I_1 > 0.10$ or stock $< 2$ $\rightarrow$ Transfer \texttt{AVAILABLE} shared EVs from surplus hubs. \\
-    \hline
-    \texttt{R2} & Smart Priority Promotion & Trigger: $I_5 > 15\text{ min}$ $\rightarrow$ Promote critical/near-ready fleet EVs to \texttt{URGENT} priority. \\
-    \hline
-    \texttt{R3} & Overflow Evacuation Rule & Trigger: $I_4 \ge 95\%$ or $I_3 > 0$ $\rightarrow$ Relocate idle Zone A EVs to hubs with free bays. \\
-    \hline
-    \texttt{R4} & Charger Outage Reroute & Trigger: \texttt{CHARGER\_\allowbreak FAILURE} + queue surge $\rightarrow$ Redirect low-SoC EVs to adjacent hubs. \\
+    \texttt{SCN-FLEET-IMBALANCE} & \texttt{sourceHubAvailable\allowbreak Vehicles}, \texttt{destinationHub\allowbreak AvailableVehicles}, \texttt{imbalanceSeverity} (\texttt{LOW} $|$ \texttt{MODERATE} $|$ \texttt{CRITICAL}). & $\Delta \ge 2 \rightarrow$ \texttt{[DISPATCH]} Transfer $\lfloor \Delta / 2 \rfloor$ vehicle(s) from Source Hub to Destination Hub. \\
     \hline
   \end{tabularx}
 \end{table}

@@ -9,7 +9,7 @@ System workflows, guard conditions, concurrency checks, and exception branches a
   \item \textbf{Parking \& Multi-Charger Scheduling (\Cref{fig:act-charging}):} Models Zone C customer bay booking and \texttt{AUTO} multi-charger port locking where multiple students receive distinct free ports concurrently until hub capacity saturates into the \texttt{QUEUED} priority waitlist.
   \item \textbf{Incident Isolation \& Recovery (\Cref{fig:act-incident}):} Enforces mandatory affected-unit selection, immediate \texttt{OUT\_\allowbreak OF\_\allowbreak SERVICE} isolation, staff assignment (\texttt{IN\_\allowbreak PROGRESS}), and repair-verified restoration.
   \item \textbf{Two-Phase Redistribution \& Priority Queue (\Cref{fig:act-dispatch}):} Illustrates Phase A source-slot vacation and Phase B destination-slot binding (excluding private EVs), alongside 2-table priority re-ranking and charger swaps.
-  \item \textbf{What-If Simulation (\Cref{fig:act-sim}):} Depicts read-only snapshot cloning into RAM, 1-minute discrete evolution, impact scoring (\texttt{I1..I8}), and live-state revalidation prior to applying confirmed actions.
+  \item \textbf{What-If Simulation (\Cref{fig:act-sim}):} Depicts read-only snapshot cloning of live MySQL tables into RAM, deterministic impact calculation across the 4 supported scenarios, rule-based recommendation generation, and non-mutating \texttt{APPLIED} acknowledgement.
 \end{itemize}
 
 \begin{figure}[H]
@@ -43,7 +43,7 @@ System workflows, guard conditions, concurrency checks, and exception branches a
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.90\linewidth]{graphics/diagrams/fig3_5_act_whatif.png}
-  \caption{Activity Diagram --- Isolated What-If Simulation \& Live Revalidation}
+  \caption{Activity Diagram --- Isolated What-If Snapshot Simulation \& Recommendation Workflow}
   \label{fig:act-sim}
 \end{figure}
 
@@ -296,7 +296,7 @@ The V2.2 web and mobile interface separates Student (\texttt{USER}) and Staff (\
     \hline
     2-Table Charging \& Parking\newline(\texttt{/operator/*}) & \texttt{A2} & Parallel Active Chargers vs.\ Priority Waitlist tables; Zones A/B/C slot cards. & \texttt{Set Priority} (\texttt{URGENT..LOW}), \texttt{Plug-in}, \texttt{Swap}, \texttt{Unplug}, and Zone C check-in/out; 2-column mobile grid. \\
     \hline
-    Incidents, Dispatch \& What-If\newline(\texttt{/operator/*}) & \texttt{A2} & Open/closed incidents, slot-to-slot builder, scenario controls \& \texttt{I1..I8} metrics. & Mandatory target-unit picker, private-EV exclusion in dispatch, isolated Before/After simulation preview. \\
+    Incidents, Dispatch \& What-If\newline(\texttt{/operator/*}) & \texttt{A2} & Open/closed incidents, slot-to-slot builder, 4 What-If scenarios \& impact summaries. & Mandatory target-unit picker, private-EV exclusion in dispatch, read-only snapshot simulation \& \texttt{APPLIED} badge. \\
     \hline
     Mobile Dark-Mode LAN\newline(\texttt{192.168.1.7:\allowbreak 5173}) & \texttt{A1, A2} & Portrait single-column cards, dark-themed Leaflet tiles, touch pill navigation. & Zero horizontal overflow across $360\text{ px}$--$430\text{ px}$ viewports, Dark/Light toggle, live LAN API sync. \\
     \hline
