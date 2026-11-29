@@ -173,7 +173,7 @@
     \renewcommand{\arraystretch}{1.15}
     \begin{tabular}{rll}
       \textbf{Advisor:} & \multicolumn{2}{l}{\@advisor} \\[0.22cm]
-      \textbf{Student Group:} & \multicolumn{2}{l}{Group 7 --- Course CO3001 (Semester 261)} \\[0.18cm]
+      \textbf{Student Group:} & \multicolumn{2}{l}{Group 7 --- Class CC01 (Semester 261)} \\[0.18cm]
       \textbf{Group Members:} \@stuname
     \end{tabular}
     }
